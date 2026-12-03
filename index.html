@@ -723,7 +723,7 @@ function setNick(n,v){S.cfg.nick={...(S.cfg.nick||{})};const k=nickKey(n);v=Stri
 const sogliaOf=k=>{const v=S.cfg.soglie[k];return(v!=null?v:S.cfg.soglia)||null;};
 function derive(c,soglia){
   c.soglia=soglia;
-  c.perc=c.oreSv?100*(c.oreSv-c.oreAss)/(c.oreSv+c.oreAssF):null;
+  c.perc=c.oreSv?100*(c.oreSv-c.oreAss)/c.oreSv:null;
   const ass=c.oreAss+c.oreAssF;
   c.finale=c.oreTot?100*(c.oreTot-ass)/c.oreTot:null;
   c.margH=c.margL=null;c.stato='nd';c.max=null;
@@ -740,11 +740,11 @@ function attendance(){
     const k=ckey(l.c),h=(hm(l.e)-hm(l.s))/60;
     const c=per[k]||(per[k]={corso:k,lezTot:0,oreTot:0,lezSv:0,oreSv:0,lezAss:0,oreAss:0,lezAssF:0,oreAssF:0,nonSeg:0});
     c.lezTot++;c.oreTot+=h;
-    if(l.d+' '+l.e<=now){
+    if(l.d+' '+l.e<=now||st==='A'||st==='P'){
       if(st==='A'){c.lezSv++;c.oreSv+=h;c.lezAss++;c.oreAss+=h;}
       else if(st==='P'){c.lezSv++;c.oreSv+=h;}
       else{c.nonSeg++;if(S.cfg.nonSegnate==='presenti'){c.lezSv++;c.oreSv+=h;}}
-    }else if(st==='A'){c.lezAssF++;c.oreAssF+=h;}
+    }
   }
   const list=Object.values(per).sort((a,b)=>a.corso.localeCompare(b.corso,'it'));
   list.forEach(c=>derive(c,sogliaOf(c.corso)));
@@ -1314,14 +1314,14 @@ V.lezioni=()=>{
   if(!S.lez.length)return h+`<div class="card empty"><h2>Nessuna lezione caricata</h2><p>Scarica il calendario dal sito dell'università come file .ics e caricalo qui. Segni solo le assenze: il resto conta come presenza.</p><button class="btn pri" data-a="import">Carica calendario (.ics)</button></div>`;
   if(S.lsub==='presenze'){
     const A=attendance();
-    h+=`<div class="grid2"><div class="tile"><small>Presenza complessiva</small><div class="big">${pct(A.tot.perc)}</div></div><div class="tile"><small>Assenze</small><div class="big">${A.tot.lezAss+A.tot.lezAssF}<small style="font-size:14px;font-weight:400;font-family:var(--fb)"> lez. · ${hrs(A.tot.oreAss+A.tot.oreAssF)}</small></div></div></div>`;
+    h+=`<div class="grid2"><div class="tile"><small>Presenza complessiva</small><div class="big">${pct(A.tot.perc)}</div></div><div class="tile"><small>Assenze</small><div class="big">${A.tot.lezAss}<small style="font-size:14px;font-weight:400;font-family:var(--fb)"> lez. · ${hrs(A.tot.oreAss)}</small></div></div></div>`;
     h+=`<section class="card list">${presSort(A.list).map(c=>{
       const [lbl,tone]=STL[c.stato],open=S.openC===c.corso;
-      return `<div class="crow2"><button class="chead" data-a="openC" data-c="${esc(c.corso)}" aria-expanded="${open}"><span class="cn"><b>${esc(presLabel(c.corso))}</b><small>${c.lezSv}/${c.lezTot} lezioni · ${c.lezAss+c.lezAssF===1?'1 assenza':(c.lezAss+c.lezAssF)+' assenze'}${c.lezAssF?` (${c.lezAssF} già segnat${c.lezAssF===1?'a':'e'} in anticipo)`:''}</small></span><span class="cp"><span class="num">${c.perc==null?'—':Math.round(c.perc)+'%'}</span>${pill(lbl,tone)}</span></button>
+      return `<div class="crow2"><button class="chead" data-a="openC" data-c="${esc(c.corso)}" aria-expanded="${open}"><span class="cn"><b>${esc(presLabel(c.corso))}</b><small>${c.lezSv}/${c.lezTot} lezioni · ${c.lezAss===1?'1 assenza':c.lezAss+' assenze'}</small></span><span class="cp"><span class="num">${c.perc==null?'—':Math.round(c.perc)+'%'}</span>${pill(lbl,tone)}</span></button>
       <div class="bar ${tone}"><i style="width:${Math.max(0,Math.min(100,c.perc==null?0:c.perc))}%"></i>${c.soglia?`<u style="left:${c.soglia}%" title="soglia ${c.soglia}%"></u>`:''}</div>
       ${open?`<div class="cdet"><div class="kv"><span>Puoi saltarne ancora <b>${marginTxt(c)}</b></span><span>Presenza a fine corso <b>${pct(c.finale)}</b></span><span>Soglia <b>${c.soglia?c.soglia+'%':'nessuna'}</b></span>${c.lezAssF?`<span>Assenze già pianificate <b>${c.lezAssF}</b></span>`:''}</div><div class="row wrap"><button class="btn sm" data-a="cal-filter" data-c="${esc(c.corso)}">Vedi lezioni</button><button class="btn sm" data-a="soglia" data-c="${esc(c.corso)}">Cambia soglia</button></div></div>`:''}</div>`;
         }).join('')}</section>`;
-    h+=`<p class="muted" style="font-size:12.5px">Presenza calcolata sulle ore già svolte, più le assenze già segnate sulle lezioni future. Il margine usa le ore totali del calendario. ${A.tot.nonSeg?(A.tot.nonSeg===1?'1 lezione passata senza segno è ':`${A.tot.nonSeg} lezioni passate senza segno sono `)+(S.cfg.nonSegnate==='presenti'?(A.tot.nonSeg===1?'contata come presente.':'contate come presenti.'):(A.tot.nonSeg===1?'esclusa dal calcolo.':'escluse dal calcolo.')):''}</p>`;
+    h+=`<p class="muted" style="font-size:12.5px">Presenza calcolata sulle ore già svolte. Il margine usa le ore totali del calendario. ${A.tot.nonSeg?(A.tot.nonSeg===1?'1 lezione passata senza segno è ':`${A.tot.nonSeg} lezioni passate senza segno sono `)+(S.cfg.nonSegnate==='presenti'?(A.tot.nonSeg===1?'contata come presente.':'contate come presenti.'):(A.tot.nonSeg===1?'esclusa dal calcolo.':'escluse dal calcolo.')):''}</p>`;
     h+=extraStats();
   }else{
     const set0=new Set(S.lez.map(l=>ckey(l.c))),ord=presSort(attendance().list).map(c=>c.corso).filter(c=>set0.has(c)),corsi=ord.concat([...set0].filter(c=>!ord.includes(c)).sort((a,b)=>a.localeCompare(b,'it')));
