@@ -1068,8 +1068,15 @@ function stMateriale(e,s){
 /* lettura a voce delle schede (sintesi vocale del telefono, in italiano) */
 const SPKG=[['match','Match analysis'],['salto','Test di salto'],['campo','Test di campo'],['agility','Test di agility']];
 const SPK_AG=/agility|illinois|5-0-5|t-test|cambio di direzione/i;
+function spkGroups(e){
+  const sc=stu(e).sch;
+  if(sc.some(x=>/^L1[57] ·/.test(String(x.cat))))return SPKG;
+  return [...new Set(sc.map(x=>String(x.cat||'').split(' · ')[0]).filter(Boolean))].map(p=>['p:'+p,p]);
+}
 function spkItems(e,g){
-  const sc=stu(e).sch,isAg=x=>x.cat==='L15 · Test da campo'&&SPK_AG.test(x.t);
+  const sc=stu(e).sch;
+  if(String(g).startsWith('p:'))return sc.filter(x=>String(x.cat||'').split(' · ')[0]===g.slice(2));
+  const isAg=x=>x.cat==='L15 · Test da campo'&&SPK_AG.test(x.t);
   return sc.filter(x=>g==='match'?String(x.cat).startsWith('L17 ·'):g==='salto'?x.cat==='L15 · Test di salto':g==='agility'?isAg(x):g==='campo'?(x.cat==='L15 · Test da campo'&&!isAg(x)):false);
 }
 function spkChunks(items){
@@ -1114,7 +1121,7 @@ function stSchede(e,s){
   const tr=c=>e.pri?(+e.pri[String(c).split(' \u00b7 ')[0]]||2):0;
   if(e.pri)cats=cats.map((c,j)=>[c,j]).sort((x,y)=>tr(x[0])-tr(y[0])||x[1]-y[1]).map(x=>x[0]);
   const ex3=c=>!!e.pri&&tr(c)===3,exOpen=!!S.stEx||ex3(S.stCat);
-  const bar=e.pri?`<section class="card spk"><small class="eyebrow">Ascolta a voce</small><div class="spk-b">${SPKG.map(g=>`<button class="btn" data-a="spk" data-g="${g[0]}">🔊 ${g[1]}</button>`).join('')}<button class="btn" data-a="spk-stop">⏹ Stop</button></div><small class="muted" id="spk-st">${esc(S.spkMsg||'Tocca un gruppo: legge titolo e testo di ogni scheda.')}</small></section>`:'';
+  const bar=e.pri?`<section class="card spk"><small class="eyebrow">Ascolta a voce</small><div class="spk-b">${spkGroups(e).map(g=>`<button class="btn" data-a="spk" data-g="${esc(g[0])}">🔊 ${esc(g[1])}</button>`).join('')}<button class="btn" data-a="spk-stop">⏹ Stop</button></div><small class="muted" id="spk-st">${esc(S.spkMsg||'Tocca un gruppo: legge titolo e testo di ogni scheda.')}</small></section>`:'';
   const card=(c,j)=>{const it=s.sch.filter(x=>(x.cat||'Generale')===c),r=it.filter(x=>x.r).length;
     return `${e.pri&&!ex3(c)&&(!j||tr(cats[j-1])!==tr(c))?`<small class="eyebrow" style="display:block;margin:14px 2px 2px">${['','Prima: le priorità','Poi: l’essenziale','Extra, solo se avanzi tempo'][tr(c)]}</small>`:''}<details class="card scat${r===it.length?' done':''}" data-c="${esc(c)}" ${S.stCat===c?'open':''}><summary><b>${r===it.length?'✓ ':''}${esc(c)}</b><span class="num">${r}/${it.length}</span></summary>${it.map(x=>`<div class="sch${x.r?' done':''}"><b>${esc(x.t)}</b><p style="white-space:pre-wrap">${esc(x.x||'')}</p><label class="chk"><input type="checkbox" data-in="schr" data-i="${x.i}" ${x.r?'checked':''}> Letta</label></div>`).join('')}</details>`;};
   const main=cats.map((c,j)=>[c,j]).filter(x=>!ex3(x[0])).map(x=>card(x[0],x[1])).join(''),exs=cats.map((c,j)=>[c,j]).filter(x=>ex3(x[0]));
