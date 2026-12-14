@@ -400,7 +400,7 @@ const lg=t=>String(t).length>8?' long':'';
 const n1=x=>x==null?'—':x.toFixed(1).replace('.',',');
 const pct=x=>x==null?'—':n1(x)+'%';
 const pl=(n,a,b)=>`${n} ${n===1?a:b}`;
-const hrs=h=>Math.round(h)+'h';
+const hrs=h=>(Math.round(h*100)/100).toString().replace('.',',')+'h';
 const stable=o=>JSON.stringify(o,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.keys(v).sort().reduce((a,x)=>(a[x]=v[x],a),{}):v);
 const _dtf={};
 function tzParts(ms,tz){const o={};(_dtf[tz]||(_dtf[tz]=new Intl.DateTimeFormat('en-GB',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}))).formatToParts(new Date(ms)).forEach(x=>o[x.type]=x.value);return o;}
@@ -758,7 +758,7 @@ function attendance(){
   return{list,tot};
 }
 const STL={ok:['In regola','ok'],attenzione:['Attenzione','warn'],limite:['Al limite','bad'],sforato:['Sotto soglia','bad'],nd:['Senza soglia','']};
-const marginTxt=c=>c.margH==null?'—':c.margH<0?`nessuna: sei sotto soglia di ${hrs(Math.ceil(-c.margH-1e-9))}`:`${pl(c.margL,'lezione','lezioni')} (${hrs(Math.floor(c.margH+1e-9))})`;
+const marginTxt=c=>c.margH==null?'—':c.margH<0?`nessuna: sei sotto soglia di ${hrs(-c.margH)}`:`${pl(c.margL,'lezione','lezioni')} (${hrs(c.margH)})`;
 
 /* ====================== esami e carriera ====================== */
 const exTouched=e=>(+e.cfu>0)||(e.appelli||[]).length||e.stato==='superato'||(e.argomenti||[]).length||(e.domande||[]).length||(e.note||[]).length||!!(e.studio&&['sch','qz','fc','tr','mat','lnk'].some(k=>(e.studio[k]||[]).length));
@@ -1473,7 +1473,7 @@ function insights(){
     const hd=Array(7).fill(0);const seen=new Set();
     S.lez.forEach(l=>{if((S.seg[l.u]||'')==='X')return;hd[wd(l.d)]+=(hm(l.e)-hm(l.s))/60;seen.add(weekKey(l.d)+'|'+wd(l.d));});
     const weeks=new Set(S.lez.map(l=>weekKey(l.d))).size||1,avg=hd.map(x=>x/weeks),mx=Math.max(...avg),i=avg.indexOf(mx);
-    out.push(['oggi',`Il giorno più pieno è ${GG[i]}, con circa ${Math.round(mx)} ore di lezione a settimana.`]);
+    out.push(['oggi',`Il giorno più pieno è ${GG[i]}, con circa ${n1(mx).replace(',0','')} ore di lezione a settimana.`]);
     const se=sedeHours(),tot=se.reduce((a,b)=>a+b[1],0);
     if(se.length>1&&tot)out.push(['lezioni',`Passi più ore a ${se[0][0]}: ${Math.round(100*se[0][1]/tot)}% del tempo in aula.`]);
     const nx=S.lez.filter(l=>l.d>=T.date&&l.d<=addDays(T.date,13)&&(S.seg[l.u]||'')!=='X').reduce((a,l)=>a+(hm(l.e)-hm(l.s))/60,0);
@@ -1587,7 +1587,7 @@ function yearView(aa,M){
     h+=`<text class="ml${ym===curM?' cur':''}" x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" dominant-baseline="middle" data-a="cmonth" data-m="${ym}">${MMs[m]}</text>`;
   }
   const x=M[S.cd]||{l:[],e:[],t:[]},nl=liveL(x).length,ore=liveL(x).reduce((t,l)=>t+(hm(l.e)-hm(l.s)),0)/60,pp=periodOn(S.cd);
-  h+=`<text x="${cx}" y="${cy-46}" text-anchor="middle" font-size="12">${S.cd.slice(0,4)}</text><text class="big-n" x="${cx}" y="${cy+6}" text-anchor="middle">${+S.cd.slice(8)}</text><text x="${cx}" y="${cy+28}" text-anchor="middle" font-size="12.5">${GG[wd(S.cd)]} · ${MMs[+S.cd.slice(5,7)-1]}</text><text x="${cx}" y="${cy+46}" text-anchor="middle" font-size="11">${esc(pp?pp.n:nl?`${nl} ${nl===1?'lezione':'lezioni'} · ${Math.round(ore)} h`:x.e.length?'esame':'libero')}</text></svg>`;
+  h+=`<text x="${cx}" y="${cy-46}" text-anchor="middle" font-size="12">${S.cd.slice(0,4)}</text><text class="big-n" x="${cx}" y="${cy+6}" text-anchor="middle">${+S.cd.slice(8)}</text><text x="${cx}" y="${cy+28}" text-anchor="middle" font-size="12.5">${GG[wd(S.cd)]} · ${MMs[+S.cd.slice(5,7)-1]}</text><text x="${cx}" y="${cy+46}" text-anchor="middle" font-size="11">${esc(pp?pp.n:nl?`${nl} ${nl===1?'lezione':'lezioni'} · ${ore%1?ore.toFixed(1).replace('.',','):ore} h`:x.e.length?'esame':'libero')}</text></svg>`;
   const stp=`<div class="row sp" style="margin-top:4px"><button class="ibtn" data-a="dstep" data-n="-1" aria-label="Giorno precedente">${chevron('l')}</button><small>Tocca l'anello per scegliere un giorno, un mese per aprirlo</small><button class="ibtn" data-a="dstep" data-n="1" aria-label="Giorno successivo">${chevron('r')}</button></div>`;
   return h+stp+`<div class="leg" style="margin-top:6px"><span>Anello interno: i giorni, più scuro = più lezioni</span>${periodLeg()}<span><i style="background:var(--accent)"></i>oggi (punto interno)</span></div><small class="muted">Gennaio inizia in alto, dopo dicembre: tutto l'anno accademico ${aaLabel(aa)} in un colpo d'occhio.</small>`;
 }
