@@ -711,11 +711,10 @@ const ckey=n=>S.cfg.moduli==='uniti'?subj(n):n;
 const nickKey=n=>normT(subj(n));
 const nm=n=>{const f=S.cfg.nickM&&S.cfg.nickM[normT(pretty(n))];if(f)return f;const v=S.cfg.nick&&S.cfg.nick[nickKey(n)];return v||n;};
 function presSort(list){
-  const cfuOf=c=>{const k=normT(subj(c.corso)),e=Object.values(S.exams).find(x=>x&&normT(x.corso)===k);return e?+e.cfu||0:0;};
+  /* gravità (stato): sotto soglia, al limite, attenzione, in regola, senza soglia; poi % più bassa, poi più lezioni, poi nome */
+  const RK={sforato:0,limite:1,attenzione:2,ok:3,nd:4};
   const al=(x,y)=>presLabel(x.corso).localeCompare(presLabel(y.corso),'it');
-  const st=list.filter(c=>c.lezSv>0).sort((x,y)=>(x.perc==null?101:x.perc)-(y.perc==null?101:y.perc)||x.lezTot-y.lezTot||cfuOf(y)-cfuOf(x)||al(x,y));
-  const nt=list.filter(c=>!(c.lezSv>0)).sort((x,y)=>x.lezTot-y.lezTot||cfuOf(y)-cfuOf(x)||al(x,y));
-  return st.concat(nt);
+  return list.slice().sort((x,y)=>(RK[x.stato]??5)-(RK[y.stato]??5)||(x.perc==null?101:x.perc)-(y.perc==null?101:y.perc)||y.lezTot-x.lezTot||al(x,y));
 }
 function presLabel(c){
   const k=normT(pretty(c));if(S.cfg.nickM&&S.cfg.nickM[k])return S.cfg.nickM[k];
