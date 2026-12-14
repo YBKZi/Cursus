@@ -742,8 +742,9 @@ function attendance(){
   for(const l of S.lez){
     const st=S.seg[l.u]||'';if(st==='X')continue;
     const k=ckey(l.c),h=(hm(l.e)-hm(l.s))/60;
-    const c=per[k]||(per[k]={corso:k,lezTot:0,oreTot:0,lezSv:0,oreSv:0,lezAss:0,oreAss:0,lezAssF:0,oreAssF:0,nonSeg:0});
+    const c=per[k]||(per[k]={corso:k,lezTot:0,lezPast:0,oreTot:0,lezSv:0,oreSv:0,lezAss:0,oreAss:0,lezAssF:0,oreAssF:0,nonSeg:0});
     c.lezTot++;c.oreTot+=h;
+    if(l.d+' '+l.e<=now)c.lezPast++;
     if(l.d+' '+l.e<=now||st==='A'||st==='P'){
       if(st==='A'){c.lezSv++;c.oreSv+=h;c.lezAss++;c.oreAss+=h;}
       else if(st==='P'){c.lezSv++;c.oreSv+=h;}
@@ -753,7 +754,7 @@ function attendance(){
   const list=Object.values(per).sort((a,b)=>a.corso.localeCompare(b.corso,'it'));
   list.forEach(c=>derive(c,sogliaOf(c.corso)));
   const tot={corso:'Totale'};
-  ['lezTot','oreTot','lezSv','oreSv','lezAss','oreAss','lezAssF','oreAssF','nonSeg'].forEach(k=>tot[k]=list.reduce((s,c)=>s+c[k],0));
+  ['lezTot','lezPast','oreTot','lezSv','oreSv','lezAss','oreAss','lezAssF','oreAssF','nonSeg'].forEach(k=>tot[k]=list.reduce((s,c)=>s+c[k],0));
   derive(tot,null);
   return{list,tot};
 }
@@ -1328,7 +1329,7 @@ V.lezioni=()=>{
     h+=`<div class="grid2"><div class="tile"><small>Presenza complessiva</small><div class="big">${pct(A.tot.perc)}</div></div><div class="tile"><small>Assenze</small><div class="big">${A.tot.lezAss}<small style="font-size:14px;font-weight:400;font-family:var(--fb)"> lez. · ${hrs(A.tot.oreAss)}</small></div></div></div>`;
     h+=`<section class="card list">${presSort(A.list).map(c=>{
       const [lbl,tone]=STL[c.stato],open=S.openC===c.corso;
-      return `<div class="crow2"><button class="chead" data-a="openC" data-c="${esc(c.corso)}" aria-expanded="${open}"><span class="cn"><b>${esc(presLabel(c.corso))}</b><small>${c.lezSv}/${c.lezTot} lezioni · ${c.lezAss===1?'1 assenza':c.lezAss+' assenze'}</small></span><span class="cp"><span class="num">${c.perc==null?'—':Math.round(c.perc)+'%'}</span>${pill(lbl,tone)}</span></button>
+      return `<div class="crow2"><button class="chead" data-a="openC" data-c="${esc(c.corso)}" aria-expanded="${open}"><span class="cn"><b>${esc(presLabel(c.corso))}</b><small>${c.lezPast}/${c.lezTot} lezioni · ${c.lezAss===1?'1 assenza':c.lezAss+' assenze'}</small></span><span class="cp"><span class="num">${c.perc==null?'—':Math.round(c.perc)+'%'}</span>${pill(lbl,tone)}</span></button>
       <div class="bar ${tone}"><i style="width:${Math.max(0,Math.min(100,c.perc==null?0:c.perc))}%"></i>${c.soglia?`<u style="left:${c.soglia}%" title="soglia ${c.soglia}%"></u>`:''}</div>
       ${open?`<div class="cdet"><div class="kv"><span>Puoi saltarne ancora <b>${marginTxt(c)}</b></span><span>Presenza a fine corso <b>${pct(c.finale)}</b></span><span>Soglia <b>${c.soglia?c.soglia+'%':'nessuna'}</b></span>${c.lezAssF?`<span>Assenze già pianificate <b>${c.lezAssF}</b></span>`:''}</div><div class="row wrap"><button class="btn sm" data-a="cal-filter" data-c="${esc(c.corso)}">Vedi lezioni</button><button class="btn sm" data-a="soglia" data-c="${esc(c.corso)}">Cambia soglia</button></div></div>`:''}</div>`;
         }).join('')}</section>`;
