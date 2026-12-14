@@ -1326,7 +1326,7 @@ V.lezioni=()=>{
   if(S.lsub==='presenze'){
     const A=attendance();
     h+=`<div class="grid2"><div class="tile"><small>Presenza complessiva</small><div class="big">${pct(A.tot.perc)}</div></div><div class="tile"><small>Assenze</small><div class="big">${A.tot.lezAss}<small style="font-size:14px;font-weight:400;font-family:var(--fb)"> lez. · ${hrs(A.tot.oreAss)}</small></div></div></div>`;
-    h+=`<section class="card list">${presSort(A.list).map(c=>{
+    h+=`<section class="card list">${presSort(A.list).filter(c=>c.lezSv>0).map(c=>{
       const [lbl,tone]=STL[c.stato],open=S.openC===c.corso;
       return `<div class="crow2"><button class="chead" data-a="openC" data-c="${esc(c.corso)}" aria-expanded="${open}"><span class="cn"><b>${esc(presLabel(c.corso))}</b><small>${c.lezPast}/${c.lezTot} lezioni · ${c.lezAss===1?'1 assenza':c.lezAss+' assenze'}</small></span><span class="cp"><span class="num">${c.perc==null?'—':Math.round(c.perc)+'%'}</span>${pill(lbl,tone)}</span></button>
       <div class="bar ${tone}"><i style="width:${Math.max(0,Math.min(100,c.perc==null?0:c.perc))}%"></i>${c.soglia?`<u style="left:${c.soglia}%" title="soglia ${c.soglia}%"></u>`:''}</div>
@@ -1497,7 +1497,7 @@ V.analisi=()=>{
   B.voti+=`<section class="card stack"><h2>Voti</h2>${C.ok.length?C.ok.slice().sort((a,b)=>(a.dataEsito||'').localeCompare(b.dataEsito||'')).map(e=>`<div class="hbar"><span class="t">${esc(nm(e.corso))}</span><div class="bar"><i style="width:${e.idoneo?0:(e.voto-17)/13*100}%"></i></div><b class="num">${e.idoneo?'Id.':e.voto+(e.lode?'L':'')}</b></div>`).join(''):`<p class="muted">Nessun esame superato registrato. Incolla il libretto dalla home oppure registra l'esito dalla scheda di un esame.</p><button class="btn" data-a="libretto">Incolla il libretto</button>`}</section>`;
   if(S.lez.length){
     B.freq+=`<section class="card stack"><div class="row sp"><h2>Frequenza, settimana per settimana</h2></div><div class="cal" aria-label="Mappa delle presenze">${heatmap()}</div><div class="kv"><span><i class="lg" style="background:var(--ok)"></i> presente</span><span><i class="lg" style="background:var(--bad)"></i> assenza</span><span><i class="lg" style="border:1.5px solid var(--line)"></i> da fare</span></div></section>`;
-    B.freq+=`<section class="card stack"><h2>Frequenza per insegnamento</h2>${A.list.slice().sort((a,b)=>(a.perc==null?101:a.perc)-(b.perc==null?101:b.perc)).map(c=>`<div class="hbar"><span class="t" title="${esc(c.corso)}">${esc(nm(c.corso))}</span><div class="bar ${STL[c.stato][1]}"><i style="width:${c.perc==null?0:c.perc}%"></i>${c.soglia?`<u style="left:${c.soglia}%"></u>`:''}</div><b class="num">${c.perc==null?'—':Math.round(c.perc)+'%'}</b></div>`).join('')}</section>`;
+    B.freq+=`<section class="card stack"><h2>Frequenza per insegnamento</h2>${A.list.filter(c=>c.lezSv>0).sort((a,b)=>(a.perc==null?101:a.perc)-(b.perc==null?101:b.perc)).map(c=>`<div class="hbar"><span class="t" title="${esc(c.corso)}">${esc(nm(c.corso))}</span><div class="bar ${STL[c.stato][1]}"><i style="width:${c.perc==null?0:c.perc}%"></i>${c.soglia?`<u style="left:${c.soglia}%"></u>`:''}</div><b class="num">${c.perc==null?'—':Math.round(c.perc)+'%'}</b></div>`).join('')}</section>`;
     B.freq+=extraStats();
     const wh=weeklyHours(),cw=weekKey(T.date),ws=[];
     for(let k=-3;k<=9;k++){const w=addDays(cw,7*k);ws.push([w,wh[w]||0]);}
