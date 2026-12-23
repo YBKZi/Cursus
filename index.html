@@ -482,6 +482,7 @@ function applySnap(snap){
   Object.keys(S.exams).forEach(k=>{const id='ex-'+k,q=Q[id];if(!seen.has(id)&&!pend(id)&&!(q&&q.last&&Date.now()-q.last<5000)){delete S.exams[k];delete S.sig[id];delete RAW[id];delete BASE[id];ch=true;}});
   if(S.mode!=='db'){S.mode='db';banner();ch=true;}
   ensureMaterie();
+  try{syncStudio();}catch(e){}
   if(ch)rerender();
 }
 const SB={url:'https://fxzdmjixwiekdiivpmgj.supabase.co',anon:'sb_publishable_lmn6phY8JlxwTEXmyQQ7mA_eNhoNvO4'};
@@ -1036,7 +1037,7 @@ function stDefault(){
   const c=exList().filter(e=>e.stato!=='superato').sort(exCmp)[0];
   return c?c.id:null;
 }
-V.studio=()=>{
+V.studioOld=()=>{
   const list=exList().filter(e=>e.stato!=='superato').sort(exCmp);
   if(!list.length)return `<div class="card empty"><h2>Nessun esame da preparare</h2><p>Aggiungi un esame dalla sezione Esami per iniziare a studiare.</p><button class="btn pri" data-a="tab" data-t="esami">Vai agli esami</button></div>`;
   if(!S.stId||!S.exams[S.stId]||S.exams[S.stId].stato==='superato')S.stId=stDefault();
@@ -1049,6 +1050,115 @@ V.studio=()=>{
   h+=`<div class="seg">${STABS.map(([v,l])=>`<button data-a="st-tab" data-v="${v}" aria-pressed="${tab===v}">${l}</button>`).join('')}</div>`;
   return h+({piano:stPiano,materiale:stMateriale,schede:stSchede,quiz:stQuiz,flash:stFlash,trappole:stTrappole}[tab])(e,s);
 };
+/* ====================== studio: motore di studio (iframe, stessa origine) ====================== */
+const STU={f:null,ready:false,inited:false,key:null,sentId:null,prev:'lezioni',dead:false,to:0};
+const stuClean=t=>String(t==null?'':t).replace(/\$/g,'');
+const stuSlug=t=>String(t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,26)||'x';
+const stuShort=t=>{t=String(t).split(/[:(]/)[0].trim();return t.length>24?t.slice(0,23).trim()+'…':t;};
+const stuH=s=>{let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;};
+const STU_PAL=['#5B96FF','#8B7BFF','#38BDF8','#6EA8FF','#A78BFA','#22D3EE','#7C9CFF','#60A5FA'];
+const STU_STOP=new Set('della delle dello degli dall dalla alla alle allo nell nella nelle sono essere come quale quali questo questa quando anche piu pero solo ogni sulla sulle suoi loro altre altri altro tutti tutte molto cosi dopo prima'.split(' '));
+const stuTok=t=>{const w=String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').match(/[a-z0-9]{4,}/g)||[];return [...new Set(w.filter(x=>!STU_STOP.has(x)).map(x=>x.slice(0,6)))];};
+function stuLinker(sch){
+  const docs=sch.map(x=>new Set(stuTok((x.t||'')+' '+(x.x||'')))),tit=sch.map(x=>new Set(stuTok(x.t||''))),df={},N=Math.max(1,sch.length);
+  docs.forEach(d=>d.forEach(w=>{df[w]=(df[w]||0)+1;}));
+  const f=text=>{f.s=0;const it=stuTok(text);if(!it.length)return -1;let best=-1,bs=0,b2=0;
+    docs.forEach((d,i)=>{let sc=0;it.forEach(w=>{if(d.has(w)&&df[w]/N<.4)sc+=Math.log(1+N/df[w])*(tit[i].has(w)?1.8:1);});sc/=(1+.15*it.length);if(sc>bs){b2=bs;bs=sc;best=i;}else if(sc>b2)b2=sc;});
+    f.s=bs>=6&&bs-b2>=1.5?bs:0;return bs>=1.2?best:-1;};
+  return f;
+}
+const stuList=()=>exList().filter(e=>e.stato!=='superato'&&e.studio&&(e.studio.sch||[]).length);
+function stuCourse(e){
+  const s=e.studio||{},sch=(s.sch||[]).filter(x=>x&&x.t!=null),qz=s.qz||[],fc=s.fc||[],tr=s.tr||[];
+  if(!sch.length)return null;
+  const MAP=(((CACHE['studio-map']||{}).m)||{})['ex-'+e.id]||{},f=s.fmt||{},orale=f.tipo==='orale',pri=e.pri||{};
+  const link=stuLinker(sch),schIdx={};sch.forEach((x,i)=>{schIdx[x.i]=i;});
+  const cat=x=>x.cat||'Generale',sp=c=>{const i=c.indexOf(' · ');return i<0?['',c]:[c.slice(0,i),c.slice(i+3)];};
+  const cats=[];sch.forEach(x=>{if(!cats.includes(cat(x)))cats.push(cat(x));});
+  const pres=[...new Set(cats.map(c=>sp(c)[0]))],lesson=pres.length>8&&pres.every(p=>/^[A-Za-z]\d+$/.test(p));
+  const secOf=c=>{const p=sp(c)[0];if(lesson){const L=p[0],n=+p.slice(1),g=Math.floor((n-1)/5);return{k:'g'+L+g,name:L+(g*5+1)+'–'+L+(g*5+5),p};}return{k:'p'+stuSlug(p||'generale'),name:p||'Generale',p};};
+  const used=new Set(),tid={};cats.forEach(c=>{const b=stuSlug(c);let k=b,j=2;while(used.has(k))k=b+'-'+(j++);used.add(k);tid[c]=k;});
+  const secs=[],sm={},col={};
+  cats.forEach(c=>{const d=secOf(c);if(!sm[d.k]){sm[d.k]={id:d.k,name:d.name,short:stuShort(d.name),n:0,_t:{},_p:d.p};secs.push(sm[d.k]);col[d.k]=STU_PAL[(secs.length-1)%STU_PAL.length];}sm[d.k]._t[tid[c]]=1;});
+  const topics=cats.map(c=>{const d=secOf(c),nm0=sp(c)[1]||c;col[tid[c]]=col[d.k];return{id:tid[c],sec:d.k,name:nm0,short:stuShort(nm0)};});
+  const sheets={},blk=[],cnt={};cats.forEach(c=>{sheets[tid[c]]=[];});
+  sch.forEach((x,i)=>{const t=tid[cat(x)],paras=String(x.x||'').split('\n').map(l=>stuClean(l).replace(/^\s*[•\-*]\s+/,'').trim()).filter(Boolean);sheets[t].push([stuClean(x.t),paras.length?paras:['']]);blk[i]=cnt[t]||0;cnt[t]=blk[i]+1;});
+  const where=(it,text)=>{const m=MAP[it.i];let i=-1,conf=false;if(m){const p=m.split('|');if(p[0] in schIdx){i=schIdx[p[0]];conf=p[1]==='1';}}if(i<0){i=link(text);conf=i>=0&&link.s>0;}if(i<0)i=0;return{i,conf};};
+  const topOf=i=>tid[cat(sch[i])],secIdOf=i=>secOf(cat(sch[i])).k;
+  /* trappole: ultimo blocco di ogni argomento */
+  const trs={};tr.forEach(t=>{const w=where(t,(t.t||'')+' '+(t.x||'')),top=topOf(w.i),ti=stuClean(t.t).trim();(trs[top]||(trs[top]=[])).push('**'+ti+'**'+(/[.:!?]$/.test(ti)?' ':': ')+stuClean(t.x));});
+  Object.keys(trs).forEach(t=>sheets[t].push(['Trappole',trs[t]]));
+  /* flashcard */
+  const cards=[],fcw=[],seenF={};
+  fc.forEach(c=>{const w=where(c,(c.f||'')+' '+(c.b||'')),top=topOf(w.i);let fr=stuClean(c.f).trim();const k=top+'|'+fr;if(seenF[k])fr+=' ('+(++seenF[k])+')';else seenF[k]=1;cards.push([top,fr,stuClean(c.b).trim()]);fcw.push({c,w,top,sec:secIdOf(w.i)});});
+  /* domande */
+  const qs=[],bqm={};
+  if(qz.length>=10){
+    qz.forEach(q=>{const o=q.o||[];if(o.length<2)return;const ci=Math.max(0,Math.min(o.length-1,+q.c||0)),w=where(q,(q.q||'')+' '+(o[ci]||'')+' '+(q.sp||''));
+      qs.push({id:q.i,cat:secIdOf(w.i),top:topOf(w.i),stem:stuClean(q.q),opts:[stuClean(o[ci])].concat(o.filter((_,j)=>j!==ci).map(stuClean)),note:stuClean(q.sp||''),src:'Corso'});
+      if(w.conf)bqm[q.i]=blk[w.i];});
+  }else{
+    const norm=t=>String(t).toLowerCase().replace(/\s+/g,' ').trim(),byTop={},bySec={};
+    fcw.forEach(x=>{(byTop[x.top]||(byTop[x.top]=[])).push(x.c);(bySec[x.sec]||(bySec[x.sec]=[])).push(x.c);});
+    const all=fcw.map(x=>x.c);
+    fcw.forEach(x=>{const c=x.c,seen=new Set([norm(c.b)]),out=[];
+      for(const pool of [byTop[x.top],bySec[x.sec],all]){if(out.length>=3)break;pool.filter(z=>z!==c).sort((a,b)=>stuH(c.i+a.i)-stuH(c.i+b.i)).forEach(z=>{const n=norm(z.b);if(out.length<3&&!seen.has(n)){seen.add(n);out.push(stuClean(z.b));}});}
+      if(out.length<3)return;
+      const id='c'+c.i;qs.push({id,cat:x.sec,top:x.top,stem:stuClean(c.f),opts:[stuClean(c.b)].concat(out),note:'Scheda: '+stuClean(sch[x.w.i].t),src:'Dalle flashcard'});
+      if(x.w.conf)bqm[id]=blk[x.w.i];});
+  }
+  /* prova */
+  const N=+f.n||(orale?15:20),opz=+f.opz||4,pen=+f.pen||0,ptOk=+(30/N).toFixed(2),ptKo=pen?-+(pen*ptOk).toFixed(2):0;
+  const fm=n=>String(Math.round(n*100)/100).replace('.',',');
+  const wsec={};secs.forEach(x=>{wsec[x.id]=0;});
+  qs.forEach(q=>{const sp0=sm[q.cat]&&sm[q.cat]._p;wsec[q.cat]+=(sp0!==undefined&&+pri[sp0]===3)?.3:1;});
+  const tot=Object.values(wsec).reduce((a,b)=>a+b,0)||1,raw=secs.map(x=>({x,v:N*wsec[x.id]/tot}));
+  raw.forEach(r=>{r.x.n=Math.floor(r.v);});let left=N-secs.reduce((a,x)=>a+x.n,0);
+  raw.slice().sort((a,b)=>(b.v-Math.floor(b.v))-(a.v-Math.floor(a.v))).forEach(r=>{if(left>0){r.x.n++;left--;}});
+  secs.forEach(x=>{delete x._t;delete x._p;});
+  const plan=topics.map(t=>({d:'',t:t.name,tops:[t.id],tasks:['Scheda '+t.short,'Flashcard '+t.short,'Quiz '+t.short]}));plan.push({d:'',t:'Ripasso',tops:[],tasks:[]});
+  const a=nextApp(e);
+  return{id:e.id,title:nm(e.corso),sub:'',secs,topics,sheets,cards,plan,srcs:[orale?'Dalle flashcard':'Corso'],srcL:orale?'Dalle flashcard':'Domande del corso',corsoL:'Dal corso',qs,col,bqm,
+    n:N,opz,ptOk,ptKo,vmax:30,pass:18,exam:a?a.d:null,flowTxt:N+' domande · +'+fm(ptOk)+' giusta · '+(ptKo<0?'−'+fm(-ptKo):'0')+' sbagliata'};
+}
+function stuRpc(m){
+  const reply=(ok,res,code)=>{try{STU.f.contentWindow.postMessage({t:'rpcr',id:m.id,ok,res,code},location.origin);}catch(_){}};
+  if(m.fn==='filippo_get'){const d=CACHE['studio-prog'];reply(true,d?[{id:'progress',data:d}]:[]);}
+  else if(m.fn==='filippo_put'){const d=m.body&&m.body.p_data;if(!d||typeof d!=='object'){reply(false,null,400);return;}col.doc('studio-prog').set(d).then(()=>reply(true,null),()=>reply(false,null,0));}
+  else reply(false,null,400);
+}
+addEventListener('message',e=>{
+  if(e.origin!==location.origin||!STU.f||e.source!==STU.f.contentWindow)return;
+  const m=e.data;if(!m||typeof m!=='object')return;
+  if(m.t==='ready'){clearTimeout(STU.to);STU.ready=true;STU.inited=false;STU.key=null;stuSend();}
+  else if(m.t==='rpc')stuRpc(m);
+  else if(m.t==='exit'){S.stLegacy=false;S.tab=STU.prev&&STU.prev!=='studio'?STU.prev:'lezioni';render();window.scrollTo(0,0);}
+  else if(m.t==='mat'){S.stLegacy=true;if(m.c&&S.exams[m.c])S.stId=m.c;render();window.scrollTo(0,0);}
+});
+function stuSend(){
+  if(!STU.f||!STU.ready||S.mode!=='db')return;
+  const list=stuList(),key=['studio-map'].concat(list.map(e=>'ex-'+e.id)).map(k=>RAW[k]);
+  if(STU.key&&key.length===STU.key.length&&key.every((v,i)=>v===STU.key[i]))return;
+  STU.key=key;
+  const courses=list.map(stuCourse).filter(Boolean);if(!courses.length)return;
+  STU.f.contentWindow.postMessage({t:STU.inited?'data':'init',courses,cid:S.stId&&courses.some(c=>c.id===S.stId)?S.stId:null},location.origin);
+  STU.inited=true;
+}
+const stuOn=()=>S.mode==='db'&&!S.stLegacy&&!STU.dead&&window.self===window.top&&stuList().length>0;
+function syncStudio(){
+  if(S.tab!=='studio')STU.prev=S.tab;
+  if(!STU.f&&!STU.dead&&window.self===window.top&&S.mode==='db'&&stuList().length){
+    const f=document.createElement('iframe');f.id='studio-frame';f.src='studio/index.html';f.title='Studio';
+    f.style.cssText='position:fixed;inset:0;width:100%;height:100%;border:0;z-index:9000;background:#000;visibility:hidden;pointer-events:none';
+    document.body.appendChild(f);STU.f=f;
+    STU.to=setTimeout(()=>{if(!STU.ready){STU.dead=true;try{f.remove();}catch(_){}STU.f=null;render();}},10000);
+  }
+  if(!STU.f)return;
+  const on=S.tab==='studio'&&stuOn();
+  STU.f.style.visibility=on?'visible':'hidden';STU.f.style.pointerEvents=on?'auto':'none';
+  if(on){stuSend();if(S.stId&&S.stId!==STU.sentId){STU.sentId=S.stId;if(STU.inited)STU.f.contentWindow.postMessage({t:'course',id:S.stId},location.origin);}}
+}
+V.studio=()=>stuOn()?'':(S.stLegacy&&stuList().length?'<div class="row"><button class="btn" data-a="st-new">‹ Studio</button></div>':'')+V.studioOld();
 const stEmpty=(t,p)=>`<div class="card empty"><h2>${t}</h2><p>${p}</p><button class="btn pri" data-a="st-tab" data-v="materiale">Aggiungi materiale</button></div>`;
 function stPiano(e,s){
   const P=planOf(e);
@@ -1644,6 +1754,7 @@ function topHTML(){
 const NAVFOOT=()=>`<div class="navfoot"><div class="mosaic" aria-hidden="true"></div>${S.cfg.ateneo||S.cfg.corso?`<small>${esc(S.cfg.ateneo||'')}${S.cfg.ateneo&&S.cfg.corso?'<br>':''}${esc(S.cfg.corso||'')}</small>`:''}</div>`;
 let _tabK=0;
 function renderNav(){
+  try{syncStudio();}catch(e){}
   const nv=$('#nav');
   if(nv.querySelectorAll('button').length!==TABS.length){
     nv.innerHTML=TABS.map(([k,l])=>`<button data-a="tab" data-t="${k}" aria-label="${l}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg><span class="lbl">${l}</span></button>`).join('')+NAVFOOT();
@@ -1685,7 +1796,7 @@ const PANES=['cal-mese','cal-anno','lezioni','studio','esami','analisi'],PN={};
 const pk=t=>t==='calendario'?(S.cv==='anno'?'cal-anno':'cal-mese'):t;
 const pv=k=>k==='cal-mese'?()=>calView('mese'):k==='cal-anno'?()=>calView('anno'):V[k];
 let _pre=0;
-const uiSig=k=>JSON.stringify([S.mode,S.asub,S.openC,S.lsub,S.lcorso,S.lrange,S.lim,S.openL,S.esub,S.exId,S.exTab,S.rip,S.stId,S.stTab,S.stAll,S.stCat,S.qz,S.fc,S.pending].concat(k==='cal-mese'?[S.cm,S.cd]:k==='cal-anno'?[S.cy,S.cd]:[]));
+const uiSig=k=>JSON.stringify([S.mode,S.asub,S.openC,S.lsub,S.lcorso,S.lrange,S.lim,S.openL,S.esub,S.exId,S.exTab,S.rip,S.stId,S.stTab,S.stAll,S.stCat,S.stLegacy,S.qz,S.fc,S.pending].concat(k==='cal-mese'?[S.cm,S.cd]:k==='cal-anno'?[S.cy,S.cd]:[]));
 function ensurePanes(){const v=$('#view');if(!v.querySelector(':scope>.pane')){v.innerHTML=PANES.map(t=>`<div class="pane" data-pane="${t}" style="display:none"></div>`).join('')+'<div class="pane-msg" style="display:none"></div>';for(const t of PANES)PN[t]=null;}return v;}
 function showPane(t){$('#view').querySelectorAll(':scope>.pane').forEach(p=>{p.style.display=p.dataset.pane===t?'contents':'none';});}
 function paneOf(t){return $('#view').querySelector(':scope>.pane[data-pane="'+t+'"]');}
@@ -1864,7 +1975,8 @@ const A={
   'rip-show':()=>{S.rip.show=true;render();},
   'rip-ans':el=>{const e=ex(),qq=e.domande.find(x=>x.i===S.rip.q[S.rip.n]);if(qq){qq.k=el.dataset.k==='1';el.dataset.k==='1'?S.rip.ok++:S.rip.ko++;saveEx(e);}S.rip.n++;S.rip.show=false;render();},
   'rip-end':()=>{S.rip=null;render();},
-  'st-open':el=>{S.tab='studio';S.stId=el.dataset.id;S.stTab='';S.qz=null;S.fc=null;S.exId=null;render();window.scrollTo(0,0);},
+  'st-new':()=>{S.stLegacy=false;render();window.scrollTo(0,0);},
+  'st-open':el=>{S.tab='studio';S.stLegacy=false;S.stId=el.dataset.id;S.stTab='';S.qz=null;S.fc=null;S.exId=null;render();window.scrollTo(0,0);},
   'st-pick':el=>{S.stId=el.dataset.id;S.stTab='';S.qz=null;S.fc=null;render();},
   'st-tab':el=>{S.stTab=el.dataset.v;render();},
   'spk':el=>{spkPlay(sx(),el.dataset.g);},

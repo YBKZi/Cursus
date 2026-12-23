@@ -1,8 +1,8 @@
 /* Study: service worker.
    Pagina: si apre subito dalla copia salvata e intanto controllo se ce n'è una nuova (se c'è, la pagina viene avvisata).
    Il resto (icone, font, manifest): prima la copia salvata. Cambiando V si rifà tutto. */
-const V='cursus-v23';
-const FILES=['./','index.html','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png','icons/logo-512.png','fonts/inter-latin-wght.woff2','fonts/jost-latin-wght.woff2'];
+const V='cursus-v24';
+const FILES=['./','index.html','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png','icons/logo-512.png','fonts/inter-latin-wght.woff2','fonts/jost-latin-wght.woff2','studio/index.html'];
 const ROOT=self.registration.scope,IDX=new URL('index.html',ROOT).href;
 
 self.addEventListener('install',e=>{
@@ -37,10 +37,19 @@ async function page(e){
   return x;
 }
 
+/* motore di studio (iframe): dalla copia salvata, aggiornata in background; non è la pagina principale */
+async function studio(e){
+  const c=await caches.open(V),hit=await c.match(e.request,{ignoreSearch:true});
+  const net=fetch(e.request,{cache:'no-cache'}).then(x=>{if(x.ok)c.put(e.request,x.clone());return x;}).catch(()=>null);
+  if(hit){e.waitUntil(net);return hit;}
+  return (await net)||Response.error();
+}
+
 self.addEventListener('fetch',e=>{
   const r=e.request;
   if(r.method!=='GET'||new URL(r.url).origin!==location.origin)return;
   if(new URL(r.url).pathname.includes('/compitino/'))return; /* altra app, non passa da qui */
+  if(new URL(r.url).pathname.endsWith('/studio/index.html')){e.respondWith(studio(e));return;}
   if(r.mode==='navigate'||r.destination==='document'){e.respondWith(page(e).catch(()=>caches.match(IDX)));return;}
   e.respondWith(caches.match(r,{ignoreSearch:true}).then(m=>m||fetch(r).then(x=>{if(x.ok){const k=x.clone();caches.open(V).then(h=>h.put(r,k));}return x;})));
 });
